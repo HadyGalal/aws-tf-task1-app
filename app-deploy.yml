@@ -1,0 +1,58 @@
+name: App Deploy (S3 + CloudFront Invalidate)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'task-1.html'
+      # add other content paths as needed, e.g. 'site/**', 'assets/**'
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: eu-central-1
+  ENV: prod
+  PARAM_BUCKET: /web/prod/bucket_name
+  PARAM_DIST: /web/prod/distribution_id
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: prod  # optional but recommended
+    concurrency:
+      group: app-deploy-${{ github.ref }}
+      cancel-in-progress: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: arn:aws:iam::362976989898:role/content-deploy-role
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Resolve target bucket and distribution from SSM
+        id: ssm
+        run: |
+          set -e
+          BUCKET=$(aws ssm get-parameter --name "${{ env.PARAM_BUCKET }}" --query 'Parameter.Value' --output text)
+          DIST_ID=$(aws ssm get-parameter --name "${{ env.PARAM_DIST }}" --query 'Parameter.Value' --output text)
+          echo "bucket=$BUCKET" >> $GITHUB_OUTPUT
+          echo "dist_id=$DIST_ID" >> $GITHUB_OUTPUT
+
+      - name: Upload changed files to S3
+        run: |
+          set -e
+          # For single file:
+          aws s3 cp task-1.html "s3://${{ steps.ssm.outputs.bucket }}/task-1.html" --content-type text/html --only-show-errors
+
+      - name: Invalidate only changed paths
+        run: |
+          set -e
+          # We know task-1.html changed by path filters.
+          aws cloudfront create-invalidation \
+            --distribution-id "${{ steps.ssm.outputs.dist_id }}" \
+            --paths "/task-1.html"
