@@ -14,13 +14,13 @@ permissions:
 env:
   AWS_REGION: eu-central-1
   ENV: prod
-  PARAM_BUCKET: /web/prod/bucket_name
-  PARAM_DIST: /web/prod/distribution_id
+  PARAM_BUCKET: /web/dev/bucket_name
+  PARAM_DIST: /web/dev/distribution_id
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    environment: prod  # optional but recommended
+    environment: dev  # optional but recommended
     concurrency:
       group: app-deploy-${{ github.ref }}
       cancel-in-progress: true
@@ -31,7 +31,7 @@ jobs:
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v5
         with:
-          role-to-assume: arn:aws:iam::362976989898:role/content-deploy-role
+          role-to-assume: arn:aws:iam::362976989898:roletf-role-app
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Resolve target bucket and distribution from SSM
